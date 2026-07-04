@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Thùng Rác Thông Minh 3D - Mô Phỏng Linh Kiện Thực Tế</title>
+  <style>
+    :root {
+      --plastic: #2196F3;
+      --plastic-glow: #64B5F6;
+      --leaf: #4CAF50;
+      --leaf-glow: #81C784;
+      --battery: #F44336;
+      --battery-glow: #EF9A9A;
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --surface2: #0f3460;
+      --text: #e0e0e0;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', 'Roboto', sans-serif;
+      background: var(--bg);
+      background-image: radial-gradient(ellipse at 50% 30%, #1a1a3e 0%, #0a0a18 70%),
+        radial-gradient(ellipse at 20% 80%, #0d1b2a 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 80%, #0d1b2a 0%, transparent 50%);
+      min-height: 100vh;
+      color: var(--text);
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      cursor: default;
+      position: relative;
+    }
+
+    .bg-particles {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .bg-particle {
+      position: absolute;
+      border-radius: 50%;
+      animation: floatUp linear infinite;
+      opacity: 0;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(100vh) scale(0); opacity: 0; }
+      10% { opacity: 0.7; }
+      90% { opacity: 0.3; }
+      100% { transform: translateY(-10vh) scale(1.5); opacity: 0; }
+    }
+
+    .header {
+      text-align: center;
+      padding: 18px 20px 8px;
+      position: relative;
+      z-index: 10;
+    }
+    .header h1 {
+      font-size: 2.2em;
+      font-weight: 700;
+      background: linear-gradient(135deg, #64b5f6, #81c784, #ffb74d);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+      animation: titleShimmer 3s ease-in-out infinite;
+    }
+    @keyframes titleShimmer {
+      0%,100% { filter: brightness(1); }
+      50% { filter: brightness(1.4); }
+    }
+    .header .subtitle {
+      font-size: 0.95em;
+      color: #90a4ae;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .main-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 10px 20px 30px;
+      max-width: 1300px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .trash-source-area {
+      display: flex;
+      gap: 30px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 20px 30px;
+      background: var(--surface);
+      border-radius: 20px;
+      border: 2px dashed rgba(255,255,255,0.15);
+      position: relative;
+      z-index: 20;
+      animation: borderGlow 4s ease-in-out infinite;
+    }
+    @keyframes borderGlow {
+      0%,100% { border-color: rgba(255,255,255,0.1); box-shadow: 0 0 20px rgba(100,180,255,0.05); }
+      50% { border-color: rgba(255,255,255,0.25); box-shadow: 0 0 35px rgba(100,180,255,0.15); }
+    }
+    .trash-source-label {
+      position: absolute;
+      top: -14px; left: 30px;
+      background: var(--surface2);
+      padding: 4px 16px;
+      border-radius: 20px;
+      font-size: 0.85em;
+      letter-spacing: 1px;
+      color: #b0bec5;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .trash-item {
+      width: 90px; height: 100px;
+      border-radius: 16px;
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+      position: relative;
+      z-index: 25;
+      font-size: 3em;
+      border: 3px solid transparent;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+      background: var(--surface2);
+      animation: itemFloat 3s ease-in-out infinite;
+    }
+    .trash-item:nth-child(2) { animation-delay: 0s; }
+    .trash-item:nth-child(3) { animation-delay: 0.5s; }
+    .trash-item:nth-child(4) { animation-delay: 1s; }
+    @keyframes itemFloat {
+      0%,100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    .trash-item:hover {
+      transform: translateY(-16px) scale(1.08) !important;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+      border-color: rgba(255,255,255,0.4);
+      animation-play-state: paused;
+    }
+    .trash-item:active { cursor: grabbing; }
+    .trash-item.dragging {
+      opacity: 0.4;
+      transform: scale(0.85) !important;
+      filter: blur(2px);
+      animation-play-state: paused;
+    }
+    .trash-item.plastic { border-color: var(--plastic); box-shadow: 0 8px 25px rgba(33,150,243,0.3); }
+    .trash-item.leaf-item { border-color: var(--leaf); box-shadow: 0 8px 25px rgba(76,175,80,0.3); }
+    .trash-item.battery-item { border-color: var(--battery); box-shadow: 0 8px 25px rgba(244,67,54,0.3); }
+    .trash-item .item-label { font-size: 0.35em; font-weight: 600; margin-top: 2px; letter-spacing: 1px; color: #b0bec5; }
+    .trash-item.plastic .item-label { color: var(--plastic-glow); }
+    .trash-item.leaf-item .item-label { color: var(--leaf-glow); }
+    .trash-item.battery-item .item-label { color: var(--battery-glow); }
+
+    .drag-ghost {
+      position: fixed; pointer-events: none; z-index: 1000;
+      font-size: 4em; transform: translate(-50%, -50%);
+      filter: drop-shadow(0 0 30px rgba(255,255,255,0.7)) drop-shadow(0 15px 30px rgba(0,0,0,0.6));
+      animation: ghostPulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes ghostPulse {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      100% { transform: translate(-50%, -50%) scale(1.15); }
+    }
+
+    .bin-area { position: relative; z-index: 15; perspective: 1200px; }
+    .bin-wrapper { display: flex; flex-direction: column; align-items: center; }
+    .ultrasonic-sensor {
+      position: relative; z-index: 30;
+      width: 70px; height: 50px;
+      background: #37474f; border-radius: 10px 10px 4px 4px;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 2px solid #546e7a;
+      margin-bottom: -2px; transition: all 0.4s;
+    }
+    .ultrasonic-sensor .sensor-label {
+      position: absolute;
+      bottom: -18px;
+      font-size: 0.55em;
+      color: #b0bec5;
+      white-space: nowrap;
+    }
+    .ultrasonic-sensor.active-sensor {
+      border-color: #ffc107 !important;
+      box-shadow: 0 4px 30px rgba(255,193,7,0.5) !important;
+      animation: sensorGlow 0.8s ease-in-out infinite alternate;
+    }
+    @keyframes sensorGlow {
+      0% { box-shadow: 0 4px 25px rgba(255,193,7,0.4); }
+      100% { box-shadow: 0 4px 45px rgba(255,193,7,0.8), 0 0 80px rgba(255,152,0,0.4); }
+    }
+    .ultrasonic-sensor .eye {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #ffc107; box-shadow: 0 0 10px #ffc107, 0 0 25px #ff9800;
+      transition: all 0.3s;
+    }
+    .ultrasonic-sensor .eye.active {
+      background: #ffeb3b;
+      box-shadow: 0 0 20px #ffeb3b, 0 0 40px #ffc107, 0 0 60px #ff9800;
+      animation: sensorBlink 0.3s ease-in-out infinite alternate;
+    }
+    @keyframes sensorBlink {
+      0% { box-shadow: 0 0 15px #ffeb3b, 0 0 30px #ffc107; }
+      100% { box-shadow: 0 0 35px #ffeb3b, 0 0 60px #ffc107, 0 0 85px #ff9800; }
+    }
+    .sonar-waves {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 28;
+    }
+    .sonar-wave {
+      position: absolute; border-radius: 50%;
+      border: 2px solid rgba(255,193,7,0.6);
+      animation: sonarOut 1.2s ease-out infinite; opacity: 0;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+    }
+    .sonar-wave:nth-child(1) { animation-delay: 0s; }
+    .sonar-wave:nth-child(2) { animation-delay: 0.4s; }
+    .sonar-wave:nth-child(3) { animation-delay: 0.8s; }
+    @keyframes sonarOut {
+      0% { width: 10px; height: 10px; opacity: 0.9; }
+      100% { width: 220px; height: 220px; opacity: 0; }
+    }
+    .sonar-waves.inactive .sonar-wave { animation-play-state: paused; opacity: 0; }
+
+    .bin-body {
+      display: flex; gap: 6px;
+      background: #263238; border-radius: 8px 8px 16px 16px;
+      padding: 8px 8px 14px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7), inset 0 2px 0 rgba(255,255,255,0.05);
+      border: 3px solid #37474f;
+      position: relative; transform-style: preserve-3d; transform: rotateX(8deg);
+      transition: all 0.5s;
+    }
+    .bin-body.bin-active {
+      border-color: #ffc107 !important;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.8), 0 0 40px rgba(255,193,7,0.2);
+    }
+    .bin-compartment {
+      width: 120px; height: 200px;
+      background: #1e2a2f; border-radius: 0 0 10px 10px;
+      position: relative; display: flex; flex-direction: column; align-items: center;
+      justify-content: center;
+      border: 2px solid #37474f; transition: all 0.5s cubic-bezier(0.4,0,0.2,1);
+      box-shadow: inset 0 4px 20px rgba(0,0,0,0.5);
+    }
+    .compartment-icon {
+      font-size: 2.5em;
+      margin-bottom: 5px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    }
+    .compartment-label {
+      font-size: 0.8em;
+      font-weight: 600;
+      letter-spacing: 1px;
+      color: #90a4ae;
+    }
+    .bin-compartment.glow-plastic {
+      border-color: #64B5F6 !important;
+      box-shadow: inset 0 0 50px rgba(33,150,243,0.6), 0 0 35px rgba(33,150,243,0.7) !important;
+      background: #0d2137 !important;
+    }
+    .bin-compartment.glow-leaf {
+      border-color: #81C784 !important;
+      box-shadow: inset 0 0 50px rgba(76,175,80,0.6), 0 0 35px rgba(76,175,80,0.7) !important;
+      background: #0d2818 !important;
+    }
+    .bin-compartment.glow-battery {
+      border-color: #EF9A9A !important;
+      box-shadow: inset 0 0 50px rgba(244,67,54,0.6), 0 0 35px rgba(244,67,54,0.7) !important;
+      background: #2e0d0d !important;
+    }
+    .bin-lid {
+      position: absolute; top: -2px; left: -2px; right: -2px; height: 40px;
+      background: linear-gradient(180deg, #546e7a 0%, #455a64 100%);
+      border-radius: 8px 8px 0 0; transform-origin: top center;
+      transform: rotateX(0deg); transition: transform 0.5s cubic-bezier(0.4,0,0.2,1);
+      z-index: 10; box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+      border: 2px solid #546e7a; border-bottom: none;
+    }
+    .bin-lid.open { transform: rotateX(-95deg); }
+    .servo-indicator {
+      position: absolute; top: -18px; right: 8px;
+      width: 16px; height: 16px; background: #ff9800;
+      border-radius: 50%; z-index: 12; border: 2px solid #e65100;
+      transition: all 0.5s; box-shadow: 0 0 8px rgba(255,152,0,0.5);
+    }
+    .servo-indicator.active {
+      background: #ffc107; box-shadow: 0 0 20px #ff9800, 0 0 35px #ff5722;
+      animation: servoShake 0.12s ease-in-out 4;
+    }
+    @keyframes servoShake {
+      0%,100% { transform: rotate(0deg); }
+      25% { transform: rotate(20deg); }
+      75% { transform: rotate(-20deg); }
+    }
+    .led-indicator {
+      position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
+      width: 10px; height: 10px; border-radius: 50%; background: #555;
+      z-index: 15; transition: all 0.3s;
+    }
+    .led-indicator.on-plastic { background: #2196F3; box-shadow: 0 0 15px #2196F3; }
+    .led-indicator.on-leaf { background: #4CAF50; box-shadow: 0 0 15px #4CAF50; }
+    .led-indicator.on-battery { background: #F44336; box-shadow: 0 0 15px #F44336; }
+
+    /* ============ COMPONENTS 3D ============ */
+    .components-section {
+      display: flex; gap: 25px; flex-wrap: wrap; justify-content: center;
+      padding: 25px 20px; background: var(--surface); border-radius: 20px;
+      border: 2px solid rgba(255,255,255,0.1); z-index: 10;
+      perspective: 1000px; width: 100%; max-width: 1100px;
+    }
+    .section-title {
+      width: 100%; text-align: center; font-size: 1.1em; letter-spacing: 2px;
+      color: #ffc107; margin-bottom: 5px; font-weight: 600;
+    }
+    .component-3d-card {
+      width: 140px; height: 170px; perspective: 600px;
+      cursor: pointer; position: relative; transition: transform 0.3s;
+    }
+    .component-3d-card:hover { transform: translateY(-8px); }
+    .component-3d-inner {
+      width: 100%; height: 100%; position: relative;
+      transform-style: preserve-3d; transition: transform 0.1s linear;
+      transform: rotateY(0deg) rotateX(10deg);
+    }
+    .face {
+      position: absolute; width: 140px; height: 170px;
+      border-radius: 8px; backface-visibility: hidden; /* SỬA: ẩn mặt sau để 3D chính xác */
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.4); overflow: hidden;
+      box-sizing: border-box;
+    }
+    /* SỬA: tính toán translateZ chuẩn cho khối hộp 140x170x40 */
+    .face-front { transform: translateZ(20px); }
+    .face-back { transform: rotateY(180deg) translateZ(20px); }
+    .face-left { width: 40px; transform: rotateY(-90deg) translateZ(70px); }
+    .face-right { width: 40px; transform: rotateY(90deg) translateZ(70px); }
+    .face-top { height: 40px; transform: rotateX(90deg) translateZ(85px); }
+    .face-bottom { height: 40px; transform: rotateX(-90deg) translateZ(85px); }
+
+    .pin-body { background: #f5f5f5; border: 2px solid #bbb; color: #333; }
+    .pin-terminal { width: 20px; height: 20px; border-radius: 50%; background: #ffcc00; border: 2px solid #b8860b; margin:2px; }
+    .pin-label { font-size:0.6em; background:#f44336; color:white; padding:2px 6px; border-radius:3px; margin-top:2px; }
+    .arduino-face { background: #1b5e20; border:2px solid #2e7d32; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:3px; padding:5px; }
+    .arduino-chip-real { width:30px; height:30px; background:#111; border:1px solid #555; border-radius:2px; display:flex; align-items:center; justify-content:center; font-size:0.5em; color:#aaa; }
+    .arduino-pin-real { width:4px; height:10px; background:#ffc107; border-radius:1px; }
+    .arduino-usb { width:20px; height:10px; background:#b0bec5; border-radius:2px; border:1px solid #78909c; margin:2px; }
+    .sensor-face { background:#2c3e50; border:2px solid #1a252f; }
+    .sensor-eye-real { width:20px; height:20px; border-radius:50%; background:#b0bec5; border:2px solid #78909c; margin:3px; display:flex; align-items:center; justify-content:center; }
+    .sensor-eye-real::after { content:''; width:10px; height:10px; border-radius:50%; background:#333; }
+    .sensor-pcb { font-size: 0.7em; color: #ffc107; margin-top: 8px; letter-spacing: 1px; }
+    .servo-face { background:#34495e; border:2px solid #2c3e50; }
+    .servo-horn { width:24px; height:24px; border-radius:50%; background:#ecf0f1; border:2px solid #bdc3c7; position:relative; }
+    .servo-horn::after { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:4px; height:4px; background:#333; border-radius:50%; }
+    .servo-wire { width:8px; height:20px; background:#e74c3c; border-radius:2px; margin:2px; }
+    .rotate-hint {
+      position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
+      font-size: 0.55em; color: #ffc107; pointer-events: none; white-space: nowrap;
+    }
+
+    /* MODAL 3D FOCUS */
+    .modal-overlay {
+      position: fixed; top:0; left:0; width:100%; height:100%;
+      background: rgba(0,0,0,0.85); z-index: 10000;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; visibility: hidden; transition: 0.3s ease;
+      backdrop-filter: blur(6px);
+    }
+    .modal-overlay.active {
+      opacity: 1; visibility: visible;
+    }
+    .modal-container {
+      position: relative; width: 380px; height: 420px;
+      perspective: 800px;
+    }
+    .modal-close {
+      position: absolute; top: -40px; right: -10px;
+      background: none; border: none; color: white; font-size: 2em;
+      cursor: pointer; z-index: 10001; transition: transform 0.2s;
+    }
+    .modal-close:hover { transform: scale(1.2); }
+    .modal-3d-inner {
+      width: 100%; height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.1s linear;
+      transform: rotateY(0deg) rotateX(10deg);
+    }
+    /* SỬA: tính toán translateZ cho modal với face 340x380, dày 80px */
+    .modal-3d-inner .face {
+      width: 340px; height: 380px;
+    }
+    .modal-3d-inner .face-front { transform: translateZ(40px); }
+    .modal-3d-inner .face-back { transform: rotateY(180deg) translateZ(40px); }
+    .modal-3d-inner .face-left { width: 80px; transform: rotateY(-90deg) translateZ(170px); }
+    .modal-3d-inner .face-right { width: 80px; transform: rotateY(90deg) translateZ(170px); }
+    .modal-3d-inner .face-top { height: 80px; transform: rotateX(90deg) translateZ(190px); }
+    .modal-3d-inner .face-bottom { height: 80px; transform: rotateX(-90deg) translateZ(190px); }
+
+    .status-bar {
+      display: flex; gap: 15px; align-items: center; padding: 10px 20px;
+      background: var(--surface); border-radius: 25px; font-size: 0.85em;
+      letter-spacing: 1px; border: 1px solid rgba(255,255,255,0.15);
+      flex-wrap: wrap; justify-content: center;
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .status-bar.status-active {
+      background: #1e3a4a;
+      border-color: #ffc107;
+      box-shadow: 0 0 15px rgba(255,193,7,0.2);
+    }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .status-dot.idle { background: #4CAF50; }
+    .status-dot.detecting { background: #ffc107; animation: statusPulse 0.5s ease-in-out infinite alternate; }
+    @keyframes statusPulse { 0% { box-shadow: 0 0 8px #ffc107; } 100% { box-shadow: 0 0 20px #ffc107; } }
+
+    .particle {
+      position: fixed; pointer-events: none; z-index: 999;
+      font-size: 1.5em; animation: particleFly 0.9s ease-out forwards;
+    }
+    @keyframes particleFly {
+      0% { opacity:1; transform: translate(0,0) scale(1); }
+      100% { opacity:0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+    }
+
+    @media (max-width: 900px) {
+      .bin-compartment { width: 80px; height: 150px; }
+      .component-3d-card { width: 100px; height: 130px; }
+      .face { width: 100px; height: 130px; }
+      /* SỬA: responsive translateZ cho face nhỏ hơn (dày 30px) */
+      .face-front { transform: translateZ(15px); }
+      .face-back { transform: rotateY(180deg) translateZ(15px); }
+      .face-left { width: 30px; transform: rotateY(-90deg) translateZ(50px); }
+      .face-right { width: 30px; transform: rotateY(90deg) translateZ(50px); }
+      .face-top { height: 30px; transform: rotateX(90deg) translateZ(65px); }
+      .face-bottom { height: 30px; transform: rotateX(-90deg) translateZ(65px); }
+    }
+  </style>
+</head>
+<body>
+<div class="bg-particles" id="bgParticles"></div>
+<div class="header">
+  <h1>🗑️ Thùng Rác Thông Minh</h1>
+  <p class="subtitle">Smart Bin · Tự động phân loại & Mở nắp</p>
+</div>
+
+<div class="main-container">
+  <div class="trash-source-area" id="trashSource">
+    <span class="trash-source-label">🧴 Rác có thể kéo thả</span>
+    <div class="trash-item plastic" data-type="plastic"><span>🧴</span><span class="item-label">NHỰA</span></div>
+    <div class="trash-item leaf-item" data-type="leaf"><span>🍃</span><span class="item-label">LÁ CÂY</span></div>
+    <div class="trash-item battery-item" data-type="battery"><span>🔋</span><span class="item-label">PIN</span></div>
+  </div>
+
+  <div class="bin-area" id="binArea">
+    <div class="bin-wrapper">
+      <div class="ultrasonic-sensor" id="ultrasonicSensor">
+        <div class="eye" id="sensorEye1"></div><div class="eye" id="sensorEye2"></div>
+        <span class="sensor-label">Cảm biến siêu âm</span>
+        <div class="sonar-waves inactive" id="sonarWaves">
+          <div class="sonar-wave"></div><div class="sonar-wave"></div><div class="sonar-wave"></div>
+        </div>
+      </div>
+      <div class="bin-body" id="binBody">
+        <div class="bin-compartment" id="compPlastic">
+          <div class="led-indicator" id="ledPlastic"></div>
+          <div class="servo-indicator" id="servoPlastic"></div>
+          <div class="bin-lid" id="lidPlastic"></div>
+          <span class="compartment-icon">🧴</span>
+          <span class="compartment-label">NHỰA</span>
+        </div>
+        <div class="bin-compartment" id="compLeaf">
+          <div class="led-indicator" id="ledLeaf"></div>
+          <div class="servo-indicator" id="servoLeaf"></div>
+          <div class="bin-lid" id="lidLeaf"></div>
+          <span class="compartment-icon">🍃</span>
+          <span class="compartment-label">LÁ CÂY</span>
+        </div>
+        <div class="bin-compartment" id="compBattery">
+          <div class="led-indicator" id="ledBattery"></div>
+          <div class="servo-indicator" id="servoBattery"></div>
+          <div class="bin-lid" id="lidBattery"></div>
+          <span class="compartment-icon">🔋</span>
+          <span class="compartment-label">PIN</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    <span><span class="status-dot idle" id="statusDot"></span> <strong>Trạng thái:</strong> <span id="statusText">Sẵn sàng - Kéo rác lại gần thùng</span></span>
+  </div>
+
+  <div class="components-section" id="componentsSection">
+    <div class="section-title">🔧 CẤU TẠO 3D THỰC TẾ - NHẤP ĐỂ PHÓNG TO & XOAY 360°</div>
+    <!-- Pin 5V -->
+    <div class="component-3d-card" data-component="pin">
+      <div class="component-3d-inner">
+        <div class="face face-front pin-body"><div class="pin-terminal" style="background:#ffcc00;"></div><span style="font-weight:bold;">+</span><div class="pin-label">5V DC</div><span style="font-size:0.5em;">Lithium</span></div>
+        <div class="face face-back pin-body"><div class="pin-terminal" style="background:#aaa;"></div><span>-</span><span style="font-size:0.5em;">GND</span></div>
+        <div class="face face-left pin-body" style="background:#e0e0e0;"><span style="writing-mode:vertical-lr;font-size:0.5em;">📏 40x25x15mm</span></div>
+        <div class="face face-right pin-body" style="background:#e0e0e0;"><span style="writing-mode:vertical-lr;font-size:0.5em;">🔋 3.7V</span></div>
+        <div class="face face-top pin-body" style="background:#bbb;"></div>
+        <div class="face face-bottom pin-body" style="background:#bbb;"></div>
+      </div>
+      <span class="rotate-hint">↻ Pin 5V</span>
+    </div>
+    <!-- Arduino -->
+    <div class="component-3d-card" data-component="arduino">
+      <div class="component-3d-inner">
+        <div class="face face-front arduino-face"><div class="arduino-chip-real">ATmega</div><div class="arduino-pin-real"></div><div class="arduino-pin-real"></div><div class="arduino-pin-real"></div><div class="arduino-usb"></div></div>
+        <div class="face face-back arduino-face"><div style="font-size:0.5em;color:#fff;">UNO R3</div><div class="arduino-pin-real"></div></div>
+        <div class="face face-left arduino-face" style="background:#144a1a;"><span style="writing-mode:vertical-lr;font-size:0.5em;color:#ffc107;">DIGITAL</span></div>
+        <div class="face face-right arduino-face" style="background:#144a1a;"><span style="writing-mode:vertical-lr;font-size:0.5em;color:#ffc107;">ANALOG</span></div>
+        <div class="face face-top arduino-face"></div>
+        <div class="face face-bottom arduino-face"></div>
+      </div>
+      <span class="rotate-hint">↻ Arduino Uno</span>
+    </div>
+    <!-- Cảm biến siêu âm -->
+    <div class="component-3d-card" data-component="sensor">
+      <div class="component-3d-inner">
+        <div class="face face-front sensor-face"><div class="sensor-eye-real"></div><div class="sensor-eye-real"></div><span class="sensor-pcb">HC-SR04</span></div>
+        <div class="face face-back sensor-face"><div style="font-size:0.5em;color:#fff;">VCC TRIG ECHO GND</div><div class="arduino-pin-real" style="margin:1px;"></div></div>
+        <div class="face face-left sensor-face" style="background:#1a252f;"></div>
+        <div class="face face-right sensor-face" style="background:#1a252f;"></div>
+        <div class="face face-top sensor-face"></div>
+        <div class="face face-bottom sensor-face"></div>
+      </div>
+      <span class="rotate-hint">↻ Cảm biến siêu âm</span>
+    </div>
+    <!-- Servo -->
+    <div class="component-3d-card" data-component="servo">
+      <div class="component-3d-inner">
+        <div class="face face-front servo-face"><div class="servo-horn"></div><span style="font-size:0.6em;color:#fff;">SG90</span></div>
+        <div class="face face-back servo-face"><div class="servo-wire"></div><div class="servo-wire" style="background:#f39c12;"></div><div class="servo-wire" style="background:#2ecc71;"></div></div>
+        <div class="face face-left servo-face"></div>
+        <div class="face face-right servo-face"></div>
+        <div class="face face-top servo-face"></div>
+        <div class="face face-bottom servo-face"></div>
+      </div>
+      <span class="rotate-hint">↻ Servo SG90</span>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 3D FOCUS -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-container">
+    <button class="modal-close" id="modalClose">&times;</button>
+    <div class="modal-3d-inner" id="modal3DInner"></div>
+  </div>
+</div>
+
+<div class="drag-ghost" id="dragGhost" style="display:none;"></div>
+
+<script>
+(function() {
+  // DOM elements
+  const trashItems = document.querySelectorAll('.trash-item');
+  const dragGhost = document.getElementById('dragGhost');
+  const binBody = document.getElementById('binBody');
+  const compPlastic = document.getElementById('compPlastic');
+  const compLeaf = document.getElementById('compLeaf');
+  const compBattery = document.getElementById('compBattery');
+  const lidPlastic = document.getElementById('lidPlastic');
+  const lidLeaf = document.getElementById('lidLeaf');
+  const lidBattery = document.getElementById('lidBattery');
+  const ledPlastic = document.getElementById('ledPlastic');
+  const ledLeaf = document.getElementById('ledLeaf');
+  const ledBattery = document.getElementById('ledBattery');
+  const servoPlastic = document.getElementById('servoPlastic');
+  const servoLeaf = document.getElementById('servoLeaf');
+  const servoBattery = document.getElementById('servoBattery');
+  const sensorEye1 = document.getElementById('sensorEye1');
+  const sensorEye2 = document.getElementById('sensorEye2');
+  const sonarWaves = document.getElementById('sonarWaves');
+  const ultrasonicSensor = document.getElementById('ultrasonicSensor');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const statusBar = document.getElementById('statusBar');
+  const modalOverlay = document.getElementById('modalOverlay');
+  const modal3DInner = document.getElementById('modal3DInner');
+  const modalClose = document.getElementById('modalClose');
+
+  // Audio context
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playBeep(freq, duration, type='sine', vol=0.08) {
+    if (!audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(freq*0.5, 20), audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    } catch(e){}
+  }
+  function playServoSound() { playBeep(60,0.4,'sawtooth',0.04); setTimeout(()=>playBeep(80,0.3,'sawtooth',0.03),150); }
+  function playSuccessSound() { playBeep(523,0.15,'square',0.07); setTimeout(()=>playBeep(659,0.15,'square',0.07),120); setTimeout(()=>playBeep(784,0.25,'square',0.08),240); }
+  function playDetectSound() { playBeep(1000,0.08,'sine',0.05); setTimeout(()=>playBeep(1200,0.1,'sine',0.06),80); }
+  function playDropSound() { playBeep(200,0.2,'triangle',0.06); setTimeout(()=>playBeep(150,0.15,'triangle',0.04),100); }
+  function playClickSound() { playBeep(800,0.06,'sine',0.03); }
+
+  // Trạng thái kéo thả
+  let isDragging = false, currentDragType = null, currentDragEmoji = '';
+  let activeCompartment = null, lastDetectionTime = 0;
+  const DETECTION_RADIUS = 150, DROP_ZONE_RADIUS = 80;
+
+  // Trạng thái xoay component
+  let isRotatingComponent = false, rotatingCard = null, rotatingInner = null;
+  let rotStartX = 0, rotStartY = 0, rotBaseY = 0, rotBaseX = 10;
+  let mouseMoved = false;
+
+  // Trạng thái modal
+  let isModalOpen = false;
+  let modalRotBaseY = 0, modalRotBaseX = 10;
+  let modalRotStartX = 0, modalRotStartY = 0;
+  let isModalRotating = false;
+
+  function getComp(type) { return { plastic: compPlastic, leaf: compLeaf, battery: compBattery }[type]; }
+  function getLid(type) { return { plastic: lidPlastic, leaf: lidLeaf, battery: lidBattery }[type]; }
+  function getLed(type) { return { plastic: ledPlastic, leaf: ledLeaf, battery: ledBattery }[type]; }
+  function getServo(type) { return { plastic: servoPlastic, leaf: servoLeaf, battery: servoBattery }[type]; }
+
+  function resetGlow() {
+    [compPlastic, compLeaf, compBattery].forEach(c => c.classList.remove('glow-plastic','glow-leaf','glow-battery'));
+    [lidPlastic, lidLeaf, lidBattery].forEach(l => l.classList.remove('open'));
+    [ledPlastic, ledLeaf, ledBattery].forEach(l => l.classList.remove('on-plastic','on-leaf','on-battery'));
+    [servoPlastic, servoLeaf, servoBattery].forEach(s => s.classList.remove('active'));
+    sensorEye1.classList.remove('active'); sensorEye2.classList.remove('active');
+    sonarWaves.classList.add('inactive');
+    ultrasonicSensor.classList.remove('active-sensor');
+    binBody.classList.remove('bin-active');
+    statusBar.classList.remove('status-active');
+    statusDot.className = 'status-dot idle';
+    statusText.textContent = 'Sẵn sàng - Kéo rác lại gần thùng';
+    activeCompartment = null;
+  }
+
+  function activateComp(type) {
+    if (activeCompartment === type) {
+      lastDetectionTime = Date.now(); // Cập nhật thời gian để không tự tắt khi vẫn trong vùng
+      return;
+    }
+    resetGlow();
+    activeCompartment = type;
+    const comp = getComp(type), lid = getLid(type), led = getLed(type), servo = getServo(type);
+    if (comp) comp.classList.add(type==='plastic'?'glow-plastic':type==='leaf'?'glow-leaf':'glow-battery');
+    if (lid) lid.classList.add('open');
+    if (led) led.classList.add(type==='plastic'?'on-plastic':type==='leaf'?'on-leaf':'on-battery');
+    if (servo) servo.classList.add('active');
+    sensorEye1.classList.add('active'); sensorEye2.classList.add('active');
+    sonarWaves.classList.remove('inactive');
+    ultrasonicSensor.classList.add('active-sensor');
+    binBody.classList.add('bin-active');
+    statusBar.classList.add('status-active');
+    statusDot.className = 'status-dot detecting';
+    statusText.textContent = `🔍 Phát hiện rác ${type} - Đang mở nắp...`;
+    lastDetectionTime = Date.now();
+    playDetectSound(); playServoSound();
+  }
+
+  function deactivateAll() { resetGlow(); }
+
+  function checkProximity(mx, my) {
+    if (!isDragging || !currentDragType) return;
+    const target = getComp(currentDragType);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const dist = Math.hypot(mx - (rect.left+rect.width/2), my - (rect.top+rect.height/2));
+    if (dist < DETECTION_RADIUS) activateComp(currentDragType);
+    else if (activeCompartment && Date.now() - lastDetectionTime > 600) deactivateAll();
+  }
+
+  function checkDrop(mx, my) {
+    if (!currentDragType) return false;
+    const target = getComp(currentDragType);
+    if (!target) return false;
+    const rect = target.getBoundingClientRect();
+    return Math.hypot(mx - (rect.left+rect.width/2), my - (rect.top+rect.height/2)) < DROP_ZONE_RADIUS;
+  }
+
+  function spawnParticles(x, y, emoji) {
+    for (let i=0; i<12; i++) {
+      const p = document.createElement('span'); p.className='particle'; p.textContent=emoji;
+      const a = (Math.PI*2/12)*i;
+      p.style.setProperty('--dx', Math.cos(a)*60+'px');
+      p.style.setProperty('--dy', Math.sin(a)*60-30+'px');
+      p.style.left=x+'px'; p.style.top=y+'px';
+      document.body.appendChild(p);
+      setTimeout(()=>p.remove(), 900);
+    }
+  }
+
+  // Xử lý kéo thả rác
+  trashItems.forEach(item => {
+    item.addEventListener('mousedown', e => {
+      if (isRotatingComponent || isModalOpen) return;
+      e.preventDefault();
+      initAudio();
+      isDragging = true; currentDragType = item.dataset.type;
+      currentDragEmoji = item.querySelector('span').textContent;
+      dragGhost.textContent = currentDragEmoji; dragGhost.style.display='block';
+      dragGhost.style.left = e.clientX+'px'; dragGhost.style.top = e.clientY+'px';
+      item.classList.add('dragging');
+      deactivateAll();
+    });
+    item.addEventListener('touchstart', e => {
+      if (isRotatingComponent || isModalOpen) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      initAudio();
+      isDragging = true; currentDragType = item.dataset.type;
+      currentDragEmoji = item.querySelector('span').textContent;
+      dragGhost.textContent = currentDragEmoji; dragGhost.style.display='block';
+      dragGhost.style.left = t.clientX+'px'; dragGhost.style.top = t.clientY+'px';
+      item.classList.add('dragging');
+      deactivateAll();
+    });
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (isModalRotating && isModalOpen) {
+      const dx = e.clientX - modalRotStartX, dy = e.clientY - modalRotStartY;
+      modal3DInner.style.transform = `rotateY(${modalRotBaseY + dx*0.5}deg) rotateX(${modalRotBaseX - dy*0.5}deg)`;
+      return;
+    }
+    if (isRotatingComponent && rotatingInner) {
+      mouseMoved = true;
+      const dx = e.clientX - rotStartX, dy = e.clientY - rotStartY;
+      rotatingInner.style.transform = `rotateY(${parseFloat(rotBaseY)+dx*0.5}deg) rotateX(${parseFloat(rotBaseX)-dy*0.5}deg)`;
+      return;
+    }
+    if (!isDragging) return;
+    dragGhost.style.left = e.clientX+'px'; dragGhost.style.top = e.clientY+'px';
+    checkProximity(e.clientX, e.clientY);
+  });
+  document.addEventListener('touchmove', e => {
+    if (isModalRotating && isModalOpen) {
+      const t = e.touches[0], dx = t.clientX - modalRotStartX, dy = t.clientY - modalRotStartY;
+      modal3DInner.style.transform = `rotateY(${modalRotBaseY + dx*0.5}deg) rotateX(${modalRotBaseX - dy*0.5}deg)`;
+      return;
+    }
+    if (isRotatingComponent && rotatingInner) {
+      mouseMoved = true;
+      const t = e.touches[0], dx = t.clientX - rotStartX, dy = t.clientY - rotStartY;
+      rotatingInner.style.transform = `rotateY(${parseFloat(rotBaseY)+dx*0.5}deg) rotateX(${parseFloat(rotBaseX)-dy*0.5}deg)`;
+      return;
+    }
+    if (!isDragging) return;
+    const t = e.touches[0];
+    dragGhost.style.left = t.clientX+'px'; dragGhost.style.top = t.clientY+'px';
+    checkProximity(t.clientX, t.clientY);
+  });
+
+  document.addEventListener('mouseup', e => {
+    if (isModalRotating) {
+      isModalRotating = false;
+      const style = modal3DInner.style.transform || '';
+      modalRotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+      modalRotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+      return;
+    }
+    if (isRotatingComponent) {
+      if (!mouseMoved) {
+        const card = rotatingCard;
+        stopComponentRotation();
+        openModal(card);
+      } else {
+        stopComponentRotation();
+      }
+      return;
+    }
+    if (!isDragging) return;
+    const dropped = checkDrop(e.clientX, e.clientY);
+    if (dropped && currentDragType) {
+      const comp = getComp(currentDragType);
+      if (comp) {
+        const r = comp.getBoundingClientRect();
+        spawnParticles(r.left+r.width/2, r.top+r.height/2, currentDragEmoji);
+        playSuccessSound(); playDropSound();
+        statusText.textContent = '✅ Đã bỏ rác thành công!';
+        // Giữ hiệu ứng mở nắp thêm 1.5 giây trước khi reset
+        const keepType = currentDragType;
+        setTimeout(() => {
+          if (activeCompartment === keepType) {
+            deactivateAll();
+            statusText.textContent = 'Sẵn sàng';
+          }
+        }, 1500);
+        // Vẫn reset trạng thái kéo ngay
+        isDragging = false; currentDragType = null; dragGhost.style.display='none';
+        trashItems.forEach(i=>i.classList.remove('dragging'));
+        return; // Không gọi deactivateAll() ngay
+      }
+    }
+    // Thả ngoài vùng hoặc không đúng loại -> tắt hiệu ứng
+    isDragging = false; currentDragType = null; dragGhost.style.display='none';
+    trashItems.forEach(i=>i.classList.remove('dragging'));
+    deactivateAll();
+  });
+
+  document.addEventListener('touchend', e => {
+    if (isModalRotating) {
+      isModalRotating = false;
+      const style = modal3DInner.style.transform || '';
+      modalRotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+      modalRotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+      return;
+    }
+    if (isRotatingComponent) {
+      if (!mouseMoved) {
+        const card = rotatingCard;
+        stopComponentRotation();
+        openModal(card);
+      } else {
+        stopComponentRotation();
+      }
+      return;
+    }
+    if (!isDragging) return;
+    // Với touch, không có tọa độ khi touchend, nên chúng ta dùng vị trí cuối cùng từ touchmove (đã lưu trong dragGhost)
+    const ghostRect = dragGhost.getBoundingClientRect();
+    const mx = ghostRect.left + ghostRect.width/2;
+    const my = ghostRect.top + ghostRect.height/2;
+    const dropped = checkDrop(mx, my);
+    if (dropped && currentDragType) {
+      const comp = getComp(currentDragType);
+      if (comp) {
+        const r = comp.getBoundingClientRect();
+        spawnParticles(r.left+r.width/2, r.top+r.height/2, currentDragEmoji);
+        playSuccessSound(); playDropSound();
+        statusText.textContent = '✅ Đã bỏ rác thành công!';
+        const keepType = currentDragType;
+        setTimeout(() => {
+          if (activeCompartment === keepType) {
+            deactivateAll();
+            statusText.textContent = 'Sẵn sàng';
+          }
+        }, 1500);
+        isDragging = false; currentDragType = null; dragGhost.style.display='none';
+        trashItems.forEach(i=>i.classList.remove('dragging'));
+        return;
+      }
+    }
+    isDragging = false; currentDragType = null; dragGhost.style.display='none';
+    trashItems.forEach(i=>i.classList.remove('dragging'));
+    deactivateAll();
+  });
+
+  function stopComponentRotation() {
+    if (rotatingCard) rotatingCard.classList.remove('rotating');
+    isRotatingComponent = false; rotatingCard = rotatingInner = null;
+    document.body.style.cursor = 'default';
+  }
+
+  // Component card rotation start
+  const cards = document.querySelectorAll('.component-3d-card');
+  cards.forEach(card => {
+    const inner = card.querySelector('.component-3d-inner');
+    card.addEventListener('mousedown', e => {
+      if (isDragging || isModalOpen) return;
+      e.preventDefault();
+      initAudio();
+      isRotatingComponent = true; rotatingCard = card; rotatingInner = inner;
+      rotStartX = e.clientX; rotStartY = e.clientY;
+      const style = inner.style.transform || '';
+      rotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+      rotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+      mouseMoved = false;
+      card.classList.add('rotating');
+      document.body.style.cursor = 'grabbing';
+    });
+    card.addEventListener('touchstart', e => {
+      if (isDragging || isModalOpen) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      initAudio();
+      isRotatingComponent = true; rotatingCard = card; rotatingInner = inner;
+      rotStartX = t.clientX; rotStartY = t.clientY;
+      const style = inner.style.transform || '';
+      rotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+      rotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+      mouseMoved = false;
+      card.classList.add('rotating');
+    });
+  });
+
+  // MODAL LOGIC
+  function openModal(card) {
+    if (isModalOpen) return;
+    initAudio(); playClickSound();
+    const originalInner = card.querySelector('.component-3d-inner');
+    modal3DInner.innerHTML = originalInner.innerHTML;
+    // Reset góc xoay
+    modalRotBaseY = 0; modalRotBaseX = 10;
+    modal3DInner.style.transform = `rotateY(0deg) rotateX(10deg)`;
+    modalOverlay.classList.add('active');
+    isModalOpen = true;
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove('active');
+    isModalOpen = false;
+    isModalRotating = false;
+  }
+
+  modalClose.addEventListener('click', closeModal);
+  modalOverlay.addEventListener('click', e => {
+    if (e.target === modalOverlay) closeModal();
+  });
+
+  // Modal rotation events
+  modalOverlay.addEventListener('mousedown', e => {
+    if (!isModalOpen || e.target === modalClose) return;
+    e.preventDefault();
+    isModalRotating = true;
+    modalRotStartX = e.clientX; modalRotStartY = e.clientY;
+    const style = modal3DInner.style.transform || '';
+    modalRotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+    modalRotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+  });
+  modalOverlay.addEventListener('touchstart', e => {
+    if (!isModalOpen || e.target === modalClose) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    isModalRotating = true;
+    modalRotStartX = t.clientX; modalRotStartY = t.clientY;
+    const style = modal3DInner.style.transform || '';
+    modalRotBaseY = parseFloat((style.match(/rotateY\(([-\d.]+)deg\)/) || [0,0])[1]) || 0;
+    modalRotBaseX = parseFloat((style.match(/rotateX\(([-\d.]+)deg\)/) || [0,10])[1]) || 10;
+  });
+
+  // Background particles
+  function createBgParticles() {
+    const c = document.getElementById('bgParticles'), colors = ['#64B5F6','#81C784','#EF9A9A','#ffc107','#ff9800'];
+    for (let i=0; i<25; i++) {
+      const p = document.createElement('div'); p.className='bg-particle';
+      p.style.width = p.style.height = (2+Math.random()*4)+'px';
+      p.style.background = colors[Math.floor(Math.random()*colors.length)];
+      p.style.left = Math.random()*100+'%';
+      p.style.animationDuration = 10+Math.random()*20+'s';
+      p.style.animationDelay = Math.random()*10+'s';
+      c.appendChild(p);
+    }
+  }
+  createBgParticles();
+
+  // Touch events passive fix
+  document.addEventListener('touchstart', initAudio, {once:true});
+  document.addEventListener('click', initAudio, {once:true});
+})();
+</script>
+</body>
+</html>
